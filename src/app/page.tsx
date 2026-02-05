@@ -1,65 +1,169 @@
-import Image from "next/image";
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useStore } from '@/store/useStore';
+import ShoppingHeader from '@/components/ShoppingHeader';
+import GroceryItemRow from '@/components/GroceryItemRow';
+import { GroceryItem } from '@/types';
+import { X, Save, History as HistoryIcon } from 'lucide-react';
+import Link from 'next/link';
 
 export default function Home() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+    const { items, addItem, updateItem, finalizeTrip } = useStore();
+    const [query, setQuery] = useState('');
+    const [isAddOpen, setIsAddOpen] = useState(false);
+    const [editingId, setEditingId] = useState<string | null>(null);
+
+    // Form State
+    const [formName, setFormName] = useState('');
+    const [formQty, setFormQty] = useState(1);
+
+    // Hydration check
+    const [hydrated, setHydrated] = useState(false);
+    useEffect(() => { setHydrated(true) }, []);
+
+    if (!hydrated) {
+        return <div className="flex items-center justify-center min-h-screen text-slate-400">Loading Grocery Companion...</div>;
+    }
+
+    const filteredItems = items.filter((item) =>
+        item.name.toLowerCase().includes(query.toLowerCase())
+    );
+
+    const openAdd = () => {
+        setEditingId(null);
+        setFormName('');
+        setFormQty(1);
+        setIsAddOpen(true);
+    };
+
+    const openEdit = (item: GroceryItem) => {
+        setEditingId(item.id);
+        setFormName(item.name);
+        setFormQty(item.targetQuantity);
+        setIsAddOpen(true);
+    };
+
+    const handleSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!formName.trim()) return;
+
+        if (editingId) {
+            updateItem(editingId, { name: formName, targetQuantity: formQty });
+        } else {
+            addItem(formName, formQty);
+        }
+        setIsAddOpen(false);
+    };
+
+    const handleFinalize = () => {
+        if (confirm('Are you sure you want to finalize this trip? This will clear the current list and save it to history.')) {
+            finalizeTrip();
+        }
+    };
+
+    return (
+        <main className="min-h-screen bg-white pb-24 relative sm:max-w-md sm:mx-auto sm:border-x sm:border-slate-200 shadow-xl">
+            <ShoppingHeader
+                onSearch={setQuery}
+                onAddClick={openAdd}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
-  );
+
+            {/* List Area */}
+            <div className="divide-y divide-slate-100">
+                {filteredItems.length === 0 ? (
+                    <div className="text-center py-20 px-4 text-slate-400">
+                        {query ? 'No items match your search.' : 'Your list is empty. Add items to start planning!'}
+                    </div>
+                ) : (
+                    filteredItems.map((item) => (
+                        <GroceryItemRow
+                            key={item.id}
+                            item={item}
+                            onEdit={openEdit}
+                        />
+                    ))
+                )}
+            </div>
+
+            {/* Floating Actions / Bottom Bar */}
+            <div className="fixed bottom-6 left-0 right-0 px-4 flex justify-center gap-3 sm:absolute sm:bottom-6">
+                {/* History Link (Small) */}
+                <Link href="/history" className="bg-slate-800 text-white p-4 rounded-full shadow-lg active:scale-95 transition-transform" aria-label="History">
+                    <HistoryIcon className="w-6 h-6" />
+                </Link>
+
+                {/* Finalize Button (Main) */}
+                {items.length > 0 && (
+                    <button
+                        onClick={handleFinalize}
+                        className="flex-1 max-w-xs bg-green-600 text-white font-bold py-4 px-6 rounded-full shadow-lg flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                    >
+                        <Save className="w-5 h-5" />
+                        Finalize Trip
+                    </button>
+                )}
+            </div>
+
+            {/* Add/Edit Modal (Overlay) */}
+            {isAddOpen && (
+                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+                    <div className="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl animate-in slide-in-from-bottom-10 duration-300">
+                        <div className="flex justify-between items-center mb-4">
+                            <h2 className="text-xl font-bold text-slate-800">
+                                {editingId ? 'Edit Item' : 'Add Item'}
+                            </h2>
+                            <button onClick={() => setIsAddOpen(false)} className="p-2 bg-slate-100 rounded-full hover:bg-slate-200">
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-slate-600 mb-1">Item Name</label>
+                                <input
+                                    autoFocus
+                                    type="text"
+                                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-green-500 outline-none"
+                                    placeholder="e.g., Avocados"
+                                    value={formName}
+                                    onChange={(e) => setFormName(e.target.value)}
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-medium text-slate-600 mb-1">Quantity</label>
+                                <div className="flex items-center gap-4">
+                                    <button
+                                        type="button"
+                                        onClick={() => setFormQty(Math.max(1, formQty - 1))}
+                                        className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center text-xl font-bold active:bg-slate-200"
+                                    >
+                                        -
+                                    </button>
+                                    <div className="flex-1 text-center font-bold text-2xl text-slate-800">
+                                        {formQty}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFormQty(formQty + 1)}
+                                        className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center text-xl font-bold active:bg-slate-200"
+                                    >
+                                        +
+                                    </button>
+                                </div>
+                            </div>
+
+                            <button
+                                type="submit"
+                                className="w-full bg-green-600 text-white font-bold py-4 rounded-xl mt-4 active:scale-95 transition-transform"
+                            >
+                                {editingId ? 'Save Changes' : 'Add to List'}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            )}
+        </main>
+    );
 }
